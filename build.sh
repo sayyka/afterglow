@@ -29,7 +29,8 @@ pip install --quiet --upgrade pip
 pip install --quiet --prefer-binary -r requirements.txt "pyinstaller==6.22.3"
 
 echo "2/4  Building the app"
-.build-env/bin/python -m PyInstaller --noconfirm --clean --log-level ERROR Afterglow.spec
+.build-env/bin/python packaging/notices.py build/Licenses.txt
+.build-env/bin/python -m PyInstaller --noconfirm --log-level ERROR Afterglow.spec
 APP="dist/Afterglow.app"
 
 echo "3/4  Checking it"

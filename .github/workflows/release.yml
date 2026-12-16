@@ -47,6 +47,7 @@ jobs:
           mkdir /tmp/image && hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/image dist/*.dmg
           ls -lA /tmp/image
           test -L /tmp/image/Applications
+          grep -q "GNU GENERAL PUBLIC LICENSE" /tmp/image/Afterglow.app/Contents/Resources/Licenses.txt
           codesign --verify --deep --strict /tmp/image/Afterglow.app
           /tmp/image/Afterglow.app/Contents/MacOS/Afterglow --selftest
           echo "Oldest macOS each part allows, highest last:"
@@ -74,6 +75,15 @@ jobs:
           merge-multiple: true
       - run: |
           version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' afterglow/__init__.py)
-          gh release create "v$version" dmg/*.dmg --draft --target "$GITHUB_SHA" --title "Afterglow $version" --notes-file .github/release-notes.md
+          state=$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$state" in
+            none)
+              gh release create "v$version" dmg/*.dmg --draft --target "$GITHUB_SHA" --title "Afterglow $version" --notes-file .github/release-notes.md ;;
+            true)
+              gh release upload "v$version" dmg/*.dmg --clobber
+              gh release edit "v$version" --draft --target "$GITHUB_SHA" --notes-file .github/release-notes.md ;;
+            *)
+              echo "Version $version is already published. Raise the version number first."; exit 1 ;;
+          esac
         env:
           GH_TOKEN: ${{ github.token }}

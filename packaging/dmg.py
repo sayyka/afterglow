@@ -5,7 +5,7 @@ app = defines["app"]  # noqa: F821  (dmgbuild provides this)
 here = defines["here"]  # noqa: F821
 
 format = "UDZO"
-files = [app]
+files = [app]  # library licenses are inside it, at Contents/Resources/Licenses.txt
 symlinks = {"Applications": "/Applications"}
 icon = os.path.join(here, "..", "icon.icns")
 background = os.path.join(here, "background.png")  # the @2x version is picked up too

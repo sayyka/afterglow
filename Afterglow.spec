@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 a = Analysis(
     ["run.py"],
-    datas=[("afterglow/ui", "afterglow/ui")] + collect_data_files("vaderSentiment"),
+    datas=[("afterglow/ui", "afterglow/ui"), ("build/Licenses.txt", ".")] + collect_data_files("vaderSentiment"),
     hiddenimports=collect_submodules("kasa") + collect_submodules("keyring.backends") + collect_submodules("zeroconf"),
     excludes=["tkinter", "pytest", "matplotlib", "PIL", "scipy"],
 )

@@ -1,4 +1,8 @@
-# Afterglow
+<p align="center">
+  <img src="docs/logo.png" width="180" alt="Afterglow logo: a glowing mushroom lamp on a wooden table">
+</p>
+
+<h1 align="center">Afterglow</h1>
 
 A Mac app that makes your smart light follow the music in the room. It listens through the Mac's microphone, so it works with any speaker and any music service.
 
@@ -88,3 +92,9 @@ To release a version, change the number in `afterglow/__init__.py` and `Afterglo
 ## Credits
 
 Icons by [Phosphor](https://phosphoricons.com) (MIT). Typeface: [Mona Sans](https://github.com/github/mona-sans) (OFL). Afterglow is not affiliated with any of the brands above.
+
+## License
+
+Afterglow's code is under the [MIT License](LICENSE), copyright 2026 Sachin Kawa.
+
+The downloadable app also contains other people's libraries. One of them, [python-kasa](https://github.com/python-kasa/python-kasa), is under the GPL v3 or later, so the packaged app as a whole is distributed under the GPL v3. All the licenses are inside the app, at `Contents/Resources/Licenses.txt`.
