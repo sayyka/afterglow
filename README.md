@@ -4,6 +4,13 @@
 
 <h1 align="center">Afterglow</h1>
 
+<p align="center">
+  <b>Download for Mac:</b>
+  <a href="https://github.com/sayyka/afterglow/releases/download/v1.1.0/Afterglow-1.1.0-Apple-silicon.dmg">Apple silicon (M1 and newer)</a>
+  or
+  <a href="https://github.com/sayyka/afterglow/releases/download/v1.1.0/Afterglow-1.1.0-Intel.dmg">Intel</a>
+</p>
+
 A Mac app that makes your smart light follow the music in the room. It listens through the Mac's microphone, so it works with any speaker and any music service.
 
 ![Afterglow in Beat mode with lyrics, and on a happy and a sad song](docs/afterglow.png)
@@ -39,7 +46,7 @@ Brands that only work through their own cloud, such as most Tuya and Smart Life 
 
 You need macOS 14 or later.
 
-1. Download the disk image for your Mac from the Releases page: **Apple-silicon** for M1 and newer, **Intel** for older Macs.
+1. Download the disk image for your Mac from the [Releases page](https://github.com/sayyka/afterglow/releases/latest): **Apple-silicon** for M1 and newer, **Intel** for older Macs.
 2. Open it and drag Afterglow into Applications.
 3. Open Afterglow. The first time, macOS will say it can't check the app, because it isn't notarized by Apple. Close that message, go to System Settings > Privacy & Security, scroll down and click **Open Anyway**. Only do this if you downloaded it from this project's own page.
 4. Allow **Microphone** (to hear the music) and **Local Network** (to reach the light). It needs both.
@@ -87,7 +94,7 @@ To add a brand, write a module in `afterglow/lights/` with a `find` function and
 
 The window's source is `design/window.html`. After editing it, run `python design/pack.py` to pack it, with its icons, font and lamp pictures, into `afterglow/ui/index.html`. The lamp is a Blender render (`design/lamp_scene.py`) with the evening light and the lamp's own light saved separately, so the app can recolor it live.
 
-To release a version, change the number in `afterglow/__init__.py` and `Afterglow.spec`, then push a matching tag such as `v1.1.0`. GitHub builds both disk images and puts them on a draft release for you to check and publish. A disk image made on your own Mac with Homebrew's Python may only open on your macOS version or newer, so share the ones GitHub builds.
+To release a version, change the number in `afterglow/__init__.py`, `Afterglow.spec` and the download links at the top of this file, then push a matching tag such as `v1.1.0`. GitHub builds both disk images and puts them on a draft release for you to check and publish. A disk image made on your own Mac with Homebrew's Python may only open on your macOS version or newer, so share the ones GitHub builds.
 
 ## Credits
 
