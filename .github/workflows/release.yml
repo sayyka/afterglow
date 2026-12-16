@@ -18,6 +18,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - id: python
@@ -25,10 +26,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Test
+        timeout-minutes: 6
+        env:
+          PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring  # no one is here to unlock a Keychain
         run: |
           python -m venv .test-env
           .test-env/bin/pip install --quiet --prefer-binary -r requirements.txt pytest
-          PYTHONPATH=.:tests .test-env/bin/pytest -q tests/test_app.py -k "mood or lyrics or levels or timings or version or genre"
+          PYTHONPATH=.:tests .test-env/bin/pytest -v -o faulthandler_timeout=45 tests/test_app.py -k "mood or lyrics or levels or timings or version or genre"
       - name: Build
         run: bash build.sh --dmg
         env:
