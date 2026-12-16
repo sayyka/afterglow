@@ -14,7 +14,7 @@ app = BUNDLE(
     name="Afterglow.app",
     icon="icon.icns",
     bundle_identifier="app.afterglow.lamp",
-    version="1.1.0",
+    version="1.2.0",
     info_plist={
         "NSMicrophoneUsageDescription": "Afterglow listens to the music in the room to set your light's color.",
         "NSLocalNetworkUsageDescription": "Afterglow finds and controls your light over your Wi-Fi.",

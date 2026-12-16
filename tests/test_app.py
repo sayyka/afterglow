@@ -12,7 +12,7 @@ from helpers import HAPPY_WORDS, RATE, SAD_POP, SAD_WORDS, FakeMic, FakeShazam, 
 
 from afterglow import mood
 from afterglow.audio import BLOCK, Levels, to_wav
-from afterglow.engine import Engine
+from afterglow.engine import GRADIENT, Engine
 from afterglow.songs import Lyrics, Song, best_lyrics, read_timings
 
 
@@ -95,23 +95,117 @@ def test_same_song_different_edition():
 
 # Levels ---------------------------------------------------------------------
 
-def test_levels_use_full_range_at_different_volumes():
-    for volume in (0.15, 0.9):
-        levels, bass, tone = Levels(), [], []
-        clip = music(volume=volume)
-        for a in range(0, len(clip) - BLOCK, BLOCK):
-            levels.update(clip[a:a + BLOCK], RATE)
-            bass.append(levels.bass), tone.append(levels.tone)
-        assert max(bass) > 0.9 and min(bass[20:]) < 0.5
-        assert max(tone) - min(tone[20:]) > 0.6, "colour is stuck"
+def listen(clip, rate=RATE, sensitivity=0.5):
+    """Every reading the light would get: seconds, drive, tone, beats so far."""
+    levels, rows, step = Levels(), [], BLOCK // 2
+    levels.sensitivity = sensitivity
+    for a in range(0, len(clip) - step, step):
+        levels.update(clip[a:a + step], rate)
+        rows.append((a / rate, levels.drive, levels.tone, levels.hits))
+    return np.array(rows)
+
+
+def between(rows, start, end):
+    return rows[(rows[:, 0] >= start) & (rows[:, 0] < end)]
+
+
+def singing(seconds, volume=0.1, seed=2):
+    """A voice with no drums or bass: changing notes and vowels."""
+    rng, out, at = np.random.default_rng(seed), np.zeros(int(seconds * RATE)), 0.0
+    while at < seconds - 0.7:
+        length = rng.uniform(0.25, 0.6)
+        t = np.arange(int(length * 0.85 * RATE)) / RATE
+        note, vowel = 220 * 2 ** (rng.integers(0, 12) / 12), rng.uniform(500, 1600)
+        shape = np.minimum(t / 0.03, 1) * np.minimum((t[-1] - t) / 0.08, 1)
+        tune = sum((np.exp(-((note * h - vowel) / 300) ** 2) + 0.05) * np.sin(2 * np.pi * note * h * t) for h in range(1, 14))
+        out[int(at * RATE):int(at * RATE) + len(t)] = shape * tune
+        at += length
+    return (out / np.abs(out).max() * volume).astype(np.float32)
+
+
+@pytest.mark.parametrize("rate", [44100, 96000])  # some Mac microphones run at 96 kHz
+@pytest.mark.parametrize("volume", [0.03, 0.9])
+def test_beats_come_through_at_any_volume_and_rate(volume, rate):
+    clip = music(volume=volume, bpm=120)
+    clip = np.interp(np.arange(int(len(clip) * rate / RATE)) * RATE / rate, np.arange(len(clip)), clip).astype(np.float32)
+    for sensitivity in (0, 0.5, 1):
+        rows = between(listen(clip, rate, sensitivity), 2, 11)
+        assert rows[:, 1].max() > 0.95 and rows[:, 1].min() < 0.2
+        assert rows[:, 2].max() - rows[:, 2].min() > 0.6, "colour is stuck"
+        assert 16 <= rows[-1, 3] - rows[0, 3] <= 20  # two beats a second
+
+
+def test_light_follows_a_singer_without_drums():
+    clip = np.concatenate([hum(3, 0.2), music(seconds=8), singing(10)]) + hum(21, 0.2)[:21 * RATE]
+    rows = between(listen(clip), 13, 20)
+    assert rows[:, 1].std() > 0.12 and rows[:, 1].max() > 0.6
+    assert rows[:, 2].std() > 0.12, "colour is stuck"
+    assert rows[-1, 3] - rows[0, 3] >= 8
 
 
 def test_quiet_room_stays_dim():
-    levels = Levels()
     noise = np.random.default_rng(0).normal(0, 0.0015, RATE * 5).astype(np.float32)
-    for a in range(0, len(noise) - BLOCK, BLOCK):
-        levels.update(noise[a:a + BLOCK], RATE)
-        assert levels.bass < 0.35
+    assert listen(noise)[:, 1].max() == 0
+
+
+def hum(seconds, bass=1.8, treble=0.0011):
+    """A fan or distant traffic: loud bass rumble, hardly any treble, no beat."""
+    rng, n = np.random.default_rng(4), int(seconds * RATE)
+    low = np.fft.rfft(rng.normal(size=n))
+    freqs = np.fft.rfftfreq(n, 1 / RATE)
+    low = np.fft.irfft(low * ((freqs > 25) & (freqs < 190)), n)
+    return (low / low.std() * 0.005 * bass + rng.normal(size=n) * treble).astype(np.float32)
+
+
+def test_room_noise_does_not_move_the_light():
+    for loudness in (0.3, 1.8, 8):
+        rows = listen(hum(20, loudness))
+        assert rows[:, 1:].max() == 0
+
+
+def test_light_wakes_for_music_and_settles_after_it():
+    clip = np.concatenate([hum(8), music(seconds=12) + hum(12), hum(10)])
+    rows = listen(clip)
+    assert between(rows, 0, 8)[:, 1].max() == 0
+    assert between(rows, 9.5, 20)[:, 1].max() > 0.9
+    assert between(rows, 25, 30)[:, 1].max() == 0
+
+
+def test_beats_reach_the_light_quickly(rig):
+    """From the kick in the room to the command the bulb gets."""
+    engine, bulb = rig(np.concatenate([music(bpm=120, seconds=12)]))
+    sent, mic = [], engine.audio
+    feed, kicks = mic.feed, []
+
+    def heard(block):
+        before = mic.levels.hits
+        feed(block)
+        if mic.levels.hits != before:
+            kicks.append(time.monotonic())
+    mic.feed = heard
+    engine.call(engine.start(), 5)
+    assert until(lambda: engine._bulb)
+    show = engine._bulb.show
+
+    async def shown(hue, sat, bright, fade):
+        await show(hue, sat, bright, fade)
+        sent.append((time.monotonic(), bright, fade))
+    engine._bulb.show = shown
+    kicks.clear()
+    time.sleep(6)
+    lags = [min((t - kick for t, bright, _ in sent if t >= kick and bright > 60), default=9) for kick in kicks[1:-2]]
+    assert len(lags) >= 8 and sorted(lags)[len(lags) // 2] < 0.1, lags
+
+
+@pytest.mark.parametrize("palette", ["warm", "full"])
+def test_beat_mode_holds_still_in_a_quiet_room(rig, palette):
+    engine, bulb = rig(hum(12), palette=palette)
+    engine.call(engine.start(), 5)
+    assert until(lambda: bulb.history)
+    time.sleep(0.5)
+    start = len(bulb.history)
+    time.sleep(3)
+    assert len(bulb.history) == start
 
 
 def test_wav_is_raised():
@@ -148,6 +242,31 @@ def test_song_mode_end_to_end(rig):
     assert until(lambda: bulb.light["hue"] == 42)
     engine.correct("happy")
     assert until(lambda: bulb.light["hue"] == 225)
+
+
+def test_mood_colour_flows_like_water(rig):
+    engine, bulb = rig(music(bpm=118, drums=0.8), FakeShazam(SAD_POP, SAD_WORDS), mode="song")
+    engine.call(engine.start(), 5)
+    assert until(lambda: engine.song)
+    engine.correct("happy")
+    start = len(bulb.history)
+    time.sleep(12)
+    seen = bulb.history[start:]
+    hues = [h["hue"] for h in seen]
+    steps = [abs((b - a + 180) % 360 - 180) for a, b in zip(hues, hues[1:])]
+    assert len(set(hues)) > 12 and max(steps) <= 30, hues  # passes through the shades between
+    assert max(steps[len(steps) // 2:]) <= 3, steps
+    assert all(h["transition_period"] == 600 for h in seen[1:])  # fades overlap, so it never stops
+    glow = [h["brightness"] for h in seen]
+    assert len(set(glow)) > 5 and max(abs(b - a) for a, b in zip(glow, glow[1:])) <= 15, glow
+
+
+def test_gradients_are_smooth_and_stay_near_the_mood():
+    for mood, (back, on) in GRADIENT.items():
+        turns = [Engine._wander(mood, now / 10)[0] for now in range(6000)]
+        assert Engine._wander(mood, 0) == (0, 0, 0)
+        assert -back <= min(turns) < -0.85 * back and 0.85 * on < max(turns) <= on
+        assert max(abs(b - a) for a, b in zip(turns, turns[1:])) < 0.7  # degrees in a tenth of a second
 
 
 def test_dropped_command_is_retried(rig):

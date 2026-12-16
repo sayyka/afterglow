@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import threading
 import time
 
@@ -19,6 +20,9 @@ log = logging.getLogger("afterglow")
 LISTEN = 9  # seconds of audio sent for identification
 CHECK_EVERY = 15  # seconds between song checks
 REFINE_FOR = 4  # checks spent refining the mood before it settles
+GRADIENT = {"happy": (28, 8), "energetic": (28, 22), "chill": (34, 26), "sad": (26, 24)}  # degrees each way
+GLIDE = 1.8  # seconds; a change of mood takes about three times this to settle
+FLOW_TICK, FLOW_FADE = 0.25, 600  # seconds between colours and milliseconds to reach each, in Song mode
 NEUTRAL = (28, 90, 70)  # before the first song is known
 
 # palette: (first hue, how far to travel, saturation)
@@ -57,6 +61,10 @@ class Engine:
         self._stray: float | None = None
         self._pairing: asyncio.Task | None = None
         self._spin = 0.0
+        self._base: int | None = None  # the mood colour we're at or heading to
+        self._since = 0.0  # when we set off for it
+        self._flow: tuple | None = None  # where the colour is on the way
+        self._swell = self._breathed = 0.0
         self._misses = 0
         self._sent: tuple | None = None
         self._bulb: Light | None = None
@@ -84,7 +92,7 @@ class Engine:
             "lamps": self.lamps,
             "lamp": s["lamp"],
             "colour": {"h": hue, "s": sat, "b": bright} if on else None,
-            "level": self.audio.levels.bass if on else 0,
+            "level": self.audio.levels.drive if on else 0,
             "mode": s["mode"],
             "palette": s["palette"],
             "sensitivity": s["sensitivity"],
@@ -313,7 +321,7 @@ class Engine:
         self.error, self.status = None, "starting"
         self.song = self.verdict = self._lyrics = self._zero = self._stray = None
         self._sounds = []
-        self.song_note, self._sent, self._misses = "", None, 0
+        self.song_note, self._sent, self._misses, self._base, self._flow = "", None, 0, None, None
         self._run = asyncio.create_task(self._main())
 
     async def stop(self) -> None:
@@ -395,7 +403,17 @@ class Engine:
             elif self.error and self.error.startswith("The microphone"):
                 if self.audio.last_sound:
                     self.error = None
-            await asyncio.sleep(max(0.02, self._bulb.tick - (time.monotonic() - began)))
+            await self._until_next(began)
+
+    async def _until_next(self, began: float) -> None:
+        """Keep the light's own pace, but cut in early when a beat lands."""
+        song, tick = self.settings["mode"] == "song", self._bulb.tick
+        pace, seen = max(FLOW_TICK, tick) if song else tick, self.audio.levels.hits
+        await asyncio.sleep(0.02)
+        while (spent := time.monotonic() - began) < pace:
+            if not song and self.audio.levels.hits != seen and spent >= tick * 0.5:
+                return
+            await asyncio.sleep(min(0.01, pace - spent))
 
     async def _reopen_mic(self) -> None:
         try:
@@ -424,27 +442,70 @@ class Engine:
     def _next_colour(self) -> tuple[tuple[int, int, int], int]:
         levels, limit = self.audio.levels, self.settings["brightness"] / 100
         if self.settings["mode"] == "beat":
-            palette = PALETTES[self.settings["palette"]]
+            self._base = self._flow = None
+            drive, palette = levels.take(), PALETTES[self.settings["palette"]]
             if palette is None:
-                self._spin = (self._spin + 2 + 24 * levels.bass**2) % 360
+                self._spin = (self._spin + (2 + 24 * drive**2) * levels.presence) % 360
                 hue, sat = self._spin, 100
             else:
                 start, travel, sat = palette
                 hue = start + travel * levels.tone
                 if self.settings["palette"] == "warm" and levels.tone > 0.65:
                     sat = 92  # a little softer at the amber end
-            bright = (20 + 80 * levels.bass**1.4) * limit
-            return (round(hue) % 360, sat, max(1, round(bright))), 120
+            bright = max(1, round((20 + 80 * drive**1.3) * limit))
+            rising = bool(self._sent) and bright > self._sent[2] + 8
+            return (round(hue) % 360, sat, bright), 20 if rising else 180
 
         mood = self.mood
         if mood:
             hue, (sat, bright) = self.settings["hues"][mood], MOOD_LOOK[mood]
         else:
             hue, sat, bright = NEUTRAL
-        if self.settings["pulse"] and mood:
-            bright *= 0.55 + 0.45 * levels.bass
-        fade = 1500 if not self._sent or self._sent[0] != hue else 150
-        return (hue, sat, max(1, round(bright * limit))), fade
+        now = time.monotonic()
+        if self._base != hue:
+            self._base, self._since = hue, now
+        if flowing := self.settings["pulse"] and mood:
+            turn, pale, dim = self._wander(mood, now - self._since)
+            hue, sat, bright = hue + turn, sat * (1 - pale), bright * (1 - dim)
+        hue, sat, bright = self._glide((hue, sat, bright), now)
+        if flowing:
+            # The beat becomes a swell: it rises softly and sinks slowly.
+            beat, gone = levels.take(), min(now - self._breathed, 1)
+            self._swell += (beat - self._swell) * (1 - math.exp(-gone / (0.3 if beat > self._swell else 1.0)))
+            bright *= 0.7 + 0.3 * self._swell
+        self._breathed = now
+        # Each fade outlasts the wait for the next one, so the light never stops moving.
+        fade = FLOW_FADE if self._sent else 1500
+        return (round(hue) % 360, round(sat), max(1, round(bright * limit))), fade
+
+    def _glide(self, goal: tuple, now: float) -> tuple:
+        """Flow to a new colour over a few seconds, the short way round the wheel."""
+        if self._flow is None:
+            self._flow = (*goal, now)
+        hue, sat, bright, then = self._flow
+        share, least = 1 - math.exp(-(now - then) / GLIDE), 5 * (now - then)
+
+        def move(away: float) -> float:  # ease in, but don't creep over the last bit
+            return math.copysign(min(abs(away), max(abs(away) * share, least)), away)
+
+        self._flow = (hue + move((goal[0] - hue + 180) % 360 - 180),
+                      sat + move(goal[1] - sat), bright + move(goal[2] - bright), now)
+        return self._flow[:3]
+
+    @staticmethod
+    def _wander(mood: str, seconds: float) -> tuple[float, float, float]:
+        """Travel along the mood's gradient, starting from its own colour.
+
+        Returns how far to turn, how much paler and how much dimmer. Slow waves of
+        different lengths overlap, the way water moves, so it never visibly repeats.
+        """
+        wave = lambda length: math.sin(2 * math.pi * seconds / length)  # noqa: E731
+        along = 0.78 * wave(44) + 0.22 * wave(19)
+        back, on = GRADIENT[mood]
+        turn = along * (on if along > 0 else back)
+        pale = 0.15 * (1 - math.cos(2 * math.pi * seconds / 31))
+        dim = 0.06 * (1 - math.cos(2 * math.pi * seconds / 23))
+        return turn, pale, dim
 
     # Songs -----------------------------------------------------------------
 

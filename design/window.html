@@ -73,7 +73,7 @@
   .tray [aria-pressed=true] { color: var(--ink); opacity: 1 !important; }
 
   /* Bottom deck */
-  .deck { display: grid; grid-template-columns: 1fr 104px 1fr; align-items: center; margin-top: 24px; }
+  .deck { display: grid; grid-template-columns: 1fr 62px 1fr; align-items: center; margin-top: 12px; }
   .modes { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 134px; height: 62px; padding: 4px; border-radius: 31px; }
   .modes .lens { left: 4px; top: 4px; width: 63px; height: 54px; border-radius: 27px; }
   .modes[data-on=song] .lens { transform: translateX(63px); }
@@ -125,28 +125,23 @@
   #quit { position: absolute; right: 24px; bottom: 30px; opacity: 0; visibility: hidden; }
   .focus #quit { opacity: 1; visibility: visible; }
 
-  /* The dial: press for on and off, turn for brightness */
-  .dial { position: relative; width: 104px; height: 104px; border-radius: 50%; touch-action: none; cursor: grab; }
-  .dial.turning { cursor: grabbing; }
-  .ticks { position: absolute; inset: 0; overflow: visible; }
-  .ticks line { stroke: rgb(246 241 234 / .24); stroke-width: 2; stroke-linecap: round; transition: stroke .15s; }
-  .ticks line.lit { stroke: rgb(var(--lit)); }
-  .ticks line.peak { stroke: rgb(var(--lit)); stroke-width: 3; }
-  .cap { position: absolute; inset: 15px; border-radius: 50%; display: grid; place-items: center; width: 74px; height: 74px;
-    background: radial-gradient(circle at 50% 28%, #57504a, #2c2724 62%, #1d1917);
-    box-shadow: inset 0 1px 1px rgb(255 255 255 / .35), inset 0 -2px 3px rgb(0 0 0 / .6), 0 9px 18px rgb(0 0 0 / .6), 0 2px 4px rgb(0 0 0 / .5); transition: transform .4s var(--spring); }
-  .cap::before { content: ""; position: absolute; inset: 7px; border-radius: 50%;
-    background: repeating-conic-gradient(rgb(255 255 255 / .035) 0 1.2deg, transparent 1.2deg 2.7deg), conic-gradient(from 20deg, #544c46, #2b2623 12%, #4c453f 27%, #2a2522 42%, #564e48 55%, #2c2724 70%, #49423c 84%, #544c46);
-    box-shadow: 0 -1px 1px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .12); }
-  .dial:active .cap { transform: scale(.965); transition-duration: .08s; }
-  .notch { position: absolute; inset: 0; }
-  .notch::after { content: ""; position: absolute; left: 50%; top: 10px; width: 3px; height: 9px; margin-left: -1.5px; border-radius: 2px; background: rgb(var(--lit)); box-shadow: 0 0 7px rgb(var(--lit) / .8); }
-  .face { position: relative; font-size: 25px; color: var(--text); display: grid; place-items: center; }
-  .face > * { grid-area: 1 / 1; transition: opacity .15s, transform .3s var(--out); }
-  .face b { font-size: 17px; font-weight: 640; font-variant-numeric: tabular-nums; opacity: 0; transform: scale(.8); }
-  .turning .face b { opacity: 1; transform: none; }
-  .turning .face .ph { opacity: 0; transform: scale(.8); }
-  .on .face .ph { color: rgb(var(--lit)); filter: drop-shadow(0 0 7px rgb(var(--lit) / .75)); }
+  /* Brightness: a glass bar that fills, with the same words in dark ink on the filled part */
+  .bright { position: relative; height: 42px; margin-top: 12px; border-radius: 21px; overflow: hidden; --at: 1; }
+  .bright .ink { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 15px; font-size: 13.5px; font-weight: 640; color: rgb(255 255 255 / .92); pointer-events: none; }
+  .bright .ink .ph { font-size: 20px; }
+  .bright > .ink { clip-path: inset(0 0 0 calc(23px + (100% - 46px) * var(--at))); }   /* only where the fill isn't */
+  .bright .fill { position: absolute; inset: 4px; border-radius: 17px; pointer-events: none; transition: opacity .3s;
+    clip-path: inset(0 calc((100% - 38px) * (1 - var(--at))) 0 0 round 17px); background: linear-gradient(170deg, #fffdfa, #e3dcd6); }
+  .bright .fill .ink { inset: -4px; color: #2a2025; }
+  .bright input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; }
+  .bright input:active { cursor: grabbing; }
+  .bright input[type=range]::-webkit-slider-runnable-track { height: 42px; border-radius: 0; box-shadow: none; background: none; }
+  .bright input[type=range]::-webkit-slider-thumb { width: 42px; height: 42px; margin: 0; }
+  .bright:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  .power { justify-self: center; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 25px; color: #fff; transition: transform .5s var(--spring), color .3s; }
+  .power:active { transform: scale(.93); transition-duration: .1s; }
+  .power.on { color: rgb(var(--lit)); }
+  .power.on .ph { filter: drop-shadow(0 0 7px rgb(var(--lit) / .75)); }
 
   #first { padding: 0 8px; }
   /* First run */
@@ -239,18 +234,19 @@
       <div class="tray glass" id="palettes" role="group" aria-label="Colors" style="--from:-24px"><span class="lens"></span></div>
       <div class="tray glass" id="moods" role="group" aria-label="Mood of this song" style="--from:24px"><span class="lens"></span></div>
     </div>
+    <div class="bright glass" id="bright">
+      <span class="ink"><svg class="ph"><use href="#sun-bold"/></svg><b class="percent"></b></span><span class="fill"><span class="ink"><svg class="ph"><use href="#sun-bold"/></svg><b class="percent"></b></span></span>
+      <input type="range" id="level" min="10" max="100" aria-label="Brightness">
+    </div>
     <div class="deck">
       <div class="modes glass" role="group" aria-label="What the light follows">
         <span class="lens"></span>
         <button data-mode="beat"><svg class="ph"><use href="#waveform-bold"/></svg>Beat</button>
         <button data-mode="song"><svg class="ph"><use href="#vinyl-record-bold"/></svg>Song</button>
       </div>
-      <div class="dial" id="dial">
-        <svg class="ticks" viewBox="0 0 104 104" aria-hidden="true"></svg>
-        <button class="cap" id="power" aria-label="Start"><span class="notch" id="notch"></span><span class="face"><svg class="ph"><use href="#power-bold"/></svg><b id="percent"></b></span></button>
-      </div>
+      <button class="power glass" id="power" aria-label="Start"><svg class="ph"><use href="#power-bold"/></svg></button>
       <div class="side">
-        <button class="round glass" id="pulse" data-tip="Pulse with the beat" aria-label="Pulse with the beat"><svg class="ph"><use href="#heartbeat-bold"/></svg><svg class="ph"><use href="#heartbeat-fill"/></svg></button>
+        <button class="round glass" id="pulse" data-tip="Move with the music" aria-label="Move with the music"><svg class="ph"><use href="#heartbeat-bold"/></svg><svg class="ph"><use href="#heartbeat-fill"/></svg></button>
         <button class="round glass" id="open" data-tip="Settings" aria-label="Settings"><svg class="ph"><use href="#gear-six-bold"/></svg></button>
       </div>
     </div>
@@ -458,36 +454,20 @@ function moodLens(hue) {
   while (1.05 / (light(c) + .05) < 4.6) c = c.map(v => v * .96);
   return [`rgb(${css(c)})`, "#fff"];
 }
-const TICKS = 31, SWEEP = 270;
-document.querySelector(".ticks").innerHTML = Array.from({ length: TICKS }, (_, i) => `<line x1="52" y1="2" x2="52" y2="7" transform="rotate(${i / (TICKS - 1) * SWEEP - SWEEP / 2} 52 52)"/>`).join("");
-const ticks = all(".ticks line");
-
-let bright = 100, turning = null;
-function showDial() {
-  const at = (bright - 10) / 90, on = s && s.status === "on";
-  const edge = Math.round(at * (TICKS - 1)), live = on ? Math.round(edge * room.now.level) : -1;
-  ticks.forEach((t, i) => t.setAttribute("class", i === edge ? "peak" : on ? (i <= live ? "lit" : "") : i < edge ? "lit" : ""));
-  $("notch").style.transform = `rotate(${at * SWEEP - SWEEP / 2}deg)`;
-  $("percent").textContent = bright;
+let bright = 100, turning = false, sending, flash;
+function showBright() {
+  $("bright").style.setProperty("--at", (bright - 10) / 90);
+  all(".percent").forEach(p => p.textContent = bright + "%");
+  if (+$("level").value !== bright) $("level").value = bright;
 }
-const turnTo = v => { bright = Math.max(10, Math.min(100, Math.round(v))); showDial(); };
-const angle = e => { const r = $("dial").getBoundingClientRect(); return Math.atan2(e.clientY - r.y - r.height / 2, e.clientX - r.x - r.width / 2) * 180 / Math.PI; };
-let sending, flash;
-const saveBright = () => { clearTimeout(sending); sending = setTimeout(() => set("brightness", bright), 90); };
-$("dial").onpointerdown = e => { if (e.button) return; turning = { a: angle(e), x: e.clientX, y: e.clientY, v: bright, moved: false }; $("dial").setPointerCapture(e.pointerId); };
-$("dial").onpointermove = e => {
-  if (!turning) return;
-  if (!turning.moved && Math.hypot(e.clientX - turning.x, e.clientY - turning.y) < 4) return;
-  if (!turning.moved) { turning.moved = true; turning.a = angle(e); $("dial").classList.add("turning"); }
-  const a = angle(e), step = ((a - turning.a + 540) % 360) - 180;
-  turning.a = a; turning.v = Math.max(10, Math.min(100, turning.v + step / SWEEP * 90)); turnTo(turning.v); saveBright();
-};
-$("dial").onpointerup = () => { const t = turning; turning = null; $("dial").classList.remove("turning"); if (t && !t.moved) toggle(); };
-$("dial").onpointercancel = () => { turning = null; $("dial").classList.remove("turning"); };
-const nudge = v => { turnTo(v); saveBright(); $("dial").classList.add("turning"); clearTimeout(flash); flash = setTimeout(() => !turning && $("dial").classList.remove("turning"), 700); };
-$("dial").addEventListener("wheel", e => { e.preventDefault(); nudge(bright - Math.sign(e.deltaY) * 2); }, { passive: false });
-$("power").onclick = e => { if (!e.detail) toggle(); };   // keyboard; the pointer is handled above
-$("power").onkeydown = e => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); nudge(bright + d); } };
+function setBright(v) {
+  bright = Math.max(10, Math.min(100, Math.round(v))); showBright();
+  turning = true; clearTimeout(flash); flash = setTimeout(() => turning = false, 700);   // don't let an older value jump back in
+  clearTimeout(sending); sending = setTimeout(() => set("brightness", bright), 60);
+}
+$("level").oninput = e => setBright(+e.target.value);
+$("bright").addEventListener("wheel", e => { e.preventDefault(); setBright(bright - Math.sign(e.deltaY || -e.deltaX) * 2); }, { passive: false });
+$("power").onclick = () => toggle();
 
 const text = (id, value) => { const el = $(id); if (el.textContent === value) return; el.textContent = value; el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); };
 const named = () => s.status === "on" && s.song && (s.mode === "song" || s.lyrics.on);
@@ -497,7 +477,7 @@ function words() {
   const name = s.lamp.name;
   if (s.status === "starting") return ["Connecting", `Reaching ${name} over Wi-Fi.`];
   if (s.status === "reconnecting") return [`Lost touch with ${name}`, "Trying again."];
-  if (s.status === "off") return [name, "Play something, then press the dial."];
+  if (s.status === "off") return [name, "Play something, then press the power button."];
   if (named()) return [s.song.title, s.song.artist];
   if (s.mode === "beat") return ["Following the beat", `${PALETTES[s.palette][0]} colors on ${name}`];
   return s.mood ? [`Sounds ${MOODS[s.mood][0].toLowerCase()}`, s.note] : ["Listening", s.note === "Listening" || !s.note ? "Naming the song takes about ten seconds." : s.note];
@@ -527,10 +507,10 @@ function draw() {
   $("moods").title = !s.song || !s.mood ? "" : s.corrected ? "You chose this mood. Click it again to undo." : s.reasons.length ? "Because of: " + s.reasons.join(", ") : "";
   all("#moods button").forEach(x => x.disabled = !live || !s.song);
   $("pulse").hidden = !song; $("pulse").setAttribute("aria-pressed", s.pulse);
-  $("power").setAttribute("aria-label", `${on ? "Stop" : "Start"}. Brightness ${bright} percent, arrow keys to change`);
-  $("dial").classList.toggle("on", live);
-  if (!turning && !busy && !$("dial").classList.contains("turning")) bright = s.brightness;
-  showDial();
+  $("power").setAttribute("aria-label", on ? "Stop" : "Start");
+  $("power").classList.toggle("on", live);
+  if (!turning) bright = s.brightness;
+  showBright();
 
   sing();
   $("scan").textContent = s.scanning ? "Searching" : "Search again"; $("scan").disabled = s.scanning;

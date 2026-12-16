@@ -1,5 +1,11 @@
 Your smart light follows the music in the room.
 
+**New in 1.2.0**
+- **Song:** the color flows like a slow gradient through shades near the mood, and swells softly with the beat. Mood changes flow into each other.
+- **Beat:** the light reacts faster, catches short beats, and follows the singer when the drums drop out.
+- **Brightness:** a slider replaces the knob, which looked like a volume control. The power button now only turns the light on and off.
+- **Quiet rooms:** fans and room noise no longer make the light flicker. It settles when the music stops.
+
 **Download**
 - **Apple-silicon:** M1 and newer Macs
 - **Intel:** older Macs

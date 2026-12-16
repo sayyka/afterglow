@@ -13,13 +13,13 @@
 
 A Mac app that makes your smart light follow the music in the room. It listens through the Mac's microphone, so it works with any speaker and any music service.
 
-![Afterglow in Beat mode with lyrics, and on a happy and a sad song](docs/afterglow.png)
+![Afterglow in Beat mode with lyrics, and on a happy and a chill song](docs/afterglow.png)
 
-- **Beat:** bass sets the brightness, and higher sounds shift the color within a palette (Warm, Dusk, Cool or Rainbow).
-- **Song:** names the track, judges its mood, and sets a color for happy, energetic, chill or sad. It can also pulse with the beat. If it guesses wrong, pick the right mood and it remembers that for the song.
+- **Beat:** the beat sets the brightness, and the singer takes over when the drums drop out. Brighter sounds shift the color within a palette (Warm, Dusk, Cool or Rainbow).
+- **Song:** names the track, judges its mood, and sets a color for happy, energetic, chill or sad. It can also move with the music: the color flows like a slow gradient through nearby shades and swells softly with the beat. If it guesses wrong, pick the right mood and it remembers that for the song.
 - **Lyrics:** press the microphone button in either mode. Lines follow the song where timings exist, and Focus fills the window with them.
 
-Press the dial (or the lamp) to start and stop, and turn the dial for brightness. When you stop or quit, your real light goes back to how it was.
+Press the power button (or the lamp) to start and stop, and drag the slider for brightness. When you stop or quit, your real light goes back to how it was.
 
 ## Supported lights
 
