@@ -1,12 +1,17 @@
 # Push a tag such as v1.1.0 and this tests the app, builds a .dmg for
 # Apple silicon and Intel Macs, and puts both on a draft release.
-# "Run workflow" in the Actions tab builds them without making a release.
+# "Run workflow" in the Actions tab builds them too, and can make the draft release.
 name: Build disk images
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Put the disk images on a draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,6 +42,18 @@ jobs:
         run: bash build.sh --dmg
         env:
           AFTERGLOW_PYTHON: ${{ steps.python.outputs.python-path }}
+      - name: Check the disk image
+        run: |
+          mkdir /tmp/image && hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/image dist/*.dmg
+          ls -lA /tmp/image
+          test -L /tmp/image/Applications
+          codesign --verify --deep --strict /tmp/image/Afterglow.app
+          /tmp/image/Afterglow.app/Contents/MacOS/Afterglow --selftest
+          echo "Oldest macOS each part allows, highest last:"
+          find /tmp/image/Afterglow.app -type f \( -name "*.so" -o -name "*.dylib" -o -name Python -o -name Afterglow \) \
+            -exec vtool -show-build {} + 2>/dev/null | awk '$1 == "minos" || $1 == "version" {print $2}' | sort -V | uniq -c | tail -4
+          hdiutil detach -quiet /tmp/image
+          shasum -a 256 dist/*.dmg
       - uses: actions/upload-artifact@v7
         with:
           name: dmg-${{ matrix.os }}
@@ -44,17 +61,19 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: dmg
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dmg/*.dmg --draft --generate-notes --title "Afterglow ${GITHUB_REF_NAME#v}"
+      - run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' afterglow/__init__.py)
+          gh release create "v$version" dmg/*.dmg --draft --target "$GITHUB_SHA" --title "Afterglow $version" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
