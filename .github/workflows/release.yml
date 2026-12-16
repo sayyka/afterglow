@@ -1,0 +1,56 @@
+# Push a tag such as v1.1.0 and this tests the app, builds a .dmg for
+# Apple silicon and Intel Macs, and puts both on a draft release.
+# "Run workflow" in the Actions tab builds them without making a release.
+name: Build disk images
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Test
+        run: |
+          python -m venv .test-env
+          .test-env/bin/pip install --quiet --prefer-binary -r requirements.txt pytest
+          PYTHONPATH=.:tests .test-env/bin/pytest -q tests/test_app.py -k "mood or lyrics or levels or timings or version or genre"
+      - name: Build
+        run: bash build.sh --dmg
+        env:
+          AFTERGLOW_PYTHON: ${{ steps.python.outputs.python-path }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg-${{ matrix.os }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dmg
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dmg/*.dmg --draft --generate-notes --title "Afterglow ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
