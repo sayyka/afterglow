@@ -14,6 +14,7 @@ os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
 from .audio import AudioInput  # noqa: E402
 from .engine import Engine  # noqa: E402
+from .lights.aidot_countries import COUNTRIES  # noqa: E402
 from .settings import folder  # noqa: E402
 
 UI = Path(__file__).parent / "ui" / "index.html"
@@ -42,6 +43,12 @@ class Api:
 
     def address(self, host):
         self._engine.call(self._engine.choose_address(str(host).strip()))
+
+    def aidot(self, email, password, country):
+        self._engine.call(self._engine.aidot(email, password, country))
+
+    def countries(self):
+        return sorted(([code, name] for code, (name, _) in COUNTRIES.items()), key=lambda c: c[1])
 
     def home_assistant(self, url, token):
         self._engine.call(self._engine.home_assistant(url, token))

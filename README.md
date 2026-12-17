@@ -36,6 +36,7 @@ The light must be able to change color and be on the same network as the Mac.
 | Yeelight | Turn on LAN Control in the Yeelight app | Simulated only |
 | Nanoleaf | Hold the power button once | Simulated only |
 | WLED | None | Simulated only |
+| AiDot (Linkind, OREiN, Winees and others) | Sign in to AiDot once | Simulated only |
 | Anything in Home Assistant | Address and access token | Simulated only |
 
 "Simulated only" means it passes tests against a stand-in that speaks the brand's protocol, but nobody has reported trying it on the real thing. If you have one, please open an issue and say how it went.
@@ -78,7 +79,7 @@ Each song gets two scores. *Feeling* (sad to happy) comes mostly from its lyrics
 
 ## Privacy
 
-Recordings never leave the Mac. In Song mode, or when lyrics are on, an audio fingerprint goes to Shazam, and the song's title and artist go to [LRCLIB](https://lrclib.net) to find lyrics. The cover picture is downloaded from the link Shazam returns. Beat mode with lyrics off sends nothing to the internet. Logins and pairing keys are kept in the Mac's Keychain.
+Recordings never leave the Mac. In Song mode, or when lyrics are on, an audio fingerprint goes to Shazam, and the song's title and artist go to [LRCLIB](https://lrclib.net) to find lyrics. The cover picture is downloaded from the link Shazam returns. Beat mode with lyrics off sends nothing to the internet. Logins and pairing keys are kept in the Mac's Keychain. Signing in to AiDot sends your email and password to AiDot once to fetch your lights' keys; only the keys are saved, and after that the light is controlled over your own network.
 
 Song naming uses the unofficial `shazamio` library, so it could stop working if Shazam changes. The app then judges by sound alone.
 
@@ -98,7 +99,7 @@ To release a version, change the number in `afterglow/__init__.py`, `Afterglow.s
 
 ## Credits
 
-Icons by [Phosphor](https://phosphoricons.com) (MIT). Typeface: [Mona Sans](https://github.com/github/mona-sans) (OFL). Afterglow is not affiliated with any of the brands above.
+Icons by [Phosphor](https://phosphoricons.com) (MIT). Typeface: [Mona Sans](https://github.com/github/mona-sans) (OFL). The AiDot protocol comes from AiDot's own [python-aidot](https://github.com/Aidot-Development-Team/python-aidot) library (MIT). Afterglow is not affiliated with any of the brands above.
 
 ## License
 

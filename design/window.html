@@ -198,6 +198,7 @@
   details summary .ph { font-size: 12px; transition: transform .3s var(--out); }
   details[open] summary .ph { transform: rotate(180deg); }
   details form { margin-top: 10px; }
+  .oops { color: #ffcf7e; line-height: 1.42; }
   input:not([type=range]), select { width: 100%; height: 40px; padding: 0 13px; border: 0; border-radius: 12px; background: rgb(0 0 0 / .34); box-shadow: inset 0 1px 3px rgb(0 0 0 / .5), 0 1px 0 var(--line); -webkit-appearance: none; appearance: none; user-select: text; -webkit-user-select: text; }
   ::placeholder { color: rgb(246 241 234 / .5); }
   .drop { position: relative; } .drop .ph { position: absolute; right: 13px; top: 13px; font-size: 14px; pointer-events: none; }
@@ -278,6 +279,16 @@
         </form>
       </div>
       <form id="byip"><input type="text" id="ip" placeholder="IP address, like 192.168.1.20" pattern="\s*\d{1,3}(\.\d{1,3}){3}\s*" title="Four numbers, like 192.168.1.20" required aria-label="Light's IP address"><button class="small">Use light</button></form>
+      <details id="ai"><summary>Use lights from AiDot <svg class="ph"><use href="#caret-down-bold"/></svg></summary>
+        <form id="aiForm" class="col">
+          <p class="help">For Linkind, OREiN, Winees and other lights in the AiDot app. Your password goes only to AiDot, once, and isn't saved.</p>
+          <input type="email" id="aiUser" placeholder="Email" autocomplete="off" required aria-label="AiDot email">
+          <input type="password" id="aiPass" placeholder="Password" required aria-label="AiDot password">
+          <div class="drop"><select id="aiLand" aria-label="Country of your AiDot account"></select><svg class="ph"><use href="#caret-down-bold"/></svg></div>
+          <p class="oops" id="aiOops" role="alert" hidden></p>
+          <button class="small" id="aiGo">Sign in</button>
+        </form>
+      </details>
       <details id="ha"><summary>Use lights from Home Assistant <svg class="ph"><use href="#caret-down-bold"/></svg></summary>
         <form id="haForm" class="col">
           <p class="help">For brands Afterglow can't reach directly. In Home Assistant, open your profile, then Security, and create a long-lived access token.</p>
@@ -314,7 +325,7 @@ const PALETTES = {   // name, sleeve colours, icon, lens
   dusk: ["Dusk", ["#8f2dff", "#ff2a9b", "#ff6a2a"], "sun-horizon-fill", "linear-gradient(115deg, #7a2be0, #d81f7e)"],
   cool: ["Cool", ["#19e3c4", "#1e8bff", "#5f3bff"], "snowflake-fill", "linear-gradient(115deg, #0b8a86, #2a55e8)"],
   full: ["Rainbow", ["#ff4538", "#ffd02e", "#37db5a", "#37b8ff", "#b64bff"], "rainbow-fill", "linear-gradient(100deg, #d63a3a, #a8620a 28%, #1f8a3c 52%, #1f6fd0 74%, #8a3fd0)"] };
-const BRANDS = { kasa: "Kasa or Tapo", hue: "Philips Hue", lifx: "LIFX", wiz: "WiZ", govee: "Govee", yeelight: "Yeelight", nanoleaf: "Nanoleaf", wled: "WLED", homeassistant: "Home Assistant" };
+const BRANDS = { kasa: "Kasa or Tapo", hue: "Philips Hue", lifx: "LIFX", wiz: "WiZ", govee: "Govee", yeelight: "Yeelight", nanoleaf: "Nanoleaf", wled: "WLED", aidot: "AiDot", homeassistant: "Home Assistant" };
 const CORNERS = %CORNERS%, SCENE = 880 / 1520;
 let api, s = null, busy = false;
 
@@ -514,14 +525,18 @@ function draw() {
 
   sing();
   $("scan").textContent = s.scanning ? "Searching" : "Search again"; $("scan").disabled = s.scanning;
-  $("setup").hidden = !s.setup; $("setupText").textContent = s.setup?.text || ""; $("login").hidden = s.setup?.how !== "login";
+  $("setup").hidden = !s.setup; $("setupText").textContent = s.setup?.text || ""; $("login").hidden = s.setup?.how !== "login" || s.setup.brand === "aidot";
+  const aiAsks = s.setup?.brand === "aidot"; if (aiAsks && !aiAsked) $("ai").open = true; aiAsked = aiAsks;
+  $("aiOops").hidden = !aiSent || s.scanning || !s.error; $("aiOops").textContent = s.error || "";
+  if (aiSent && !s.scanning && !s.error && !s.setup && s.lamp?.brand === "aidot") { aiSent = false; $("ai").open = false; shut(); }
+  $("aiGo").disabled = s.scanning; $("aiGo").textContent = s.scanning ? "Connecting" : "Sign in";
   if (s.setup?.how === "token") $("ha").open = true;
   const list = s.lamps.length ? s.lamps : s.lamp ? [s.lamp] : [], sig = JSON.stringify([list, s.lamp]);
   if ($("lamps").dataset.sig !== sig) {
     $("lamps").dataset.sig = sig;
     $("lamps").replaceChildren(...list.map((l, i) => {
       const x = document.createElement("button"), n = document.createElement("span"), d = document.createElement("small");
-      x.setAttribute("aria-pressed", !!s.lamp && s.lamp.id === l.id && s.lamp.host === l.host); n.textContent = l.name; d.textContent = (BRANDS[l.brand] || "") + (l.locked ? ", needs pairing" : "");
+      x.setAttribute("aria-pressed", !!s.lamp && s.lamp.id === l.id && s.lamp.host === l.host); n.textContent = l.name; d.textContent = (BRANDS[l.brand] || "") + (!l.locked ? "" : l.brand === "kasa" || l.brand === "aidot" ? ", needs sign-in" : ", needs pairing");
       x.append(n, d); x.insertAdjacentHTML("beforeend", icon("check-bold")); x.onclick = () => s.lamps.length && api.choose(i).then(refresh); return x;
     }));
   }
@@ -531,6 +546,7 @@ const level = v => { $("sensitivity").value = v; $("sensitivity").style.setPrope
 const tint = (el, h) => { el.value = h; el.style.setProperty("--thumb", `rgb(${css(rgb(h, 95))})`); };
 
 /* Lyrics ------------------------------------------------------------------- */
+let aiAsked = false, aiSent = false;
 let sheet = "", lines = [], clock = null, line = -2, focus = false;
 function setFocus(on) {
   if (focus === on) return;
@@ -597,6 +613,13 @@ $("find").onclick = () => s.lamps.length > 1 ? openSettings() : api.scan().then(
 $("manual").onclick = async () => { await openSettings(); $("ip").focus(); };
 $("byip").onsubmit = e => { e.preventDefault(); api.address($("ip").value.trim()).then(() => { $("ip").value = ""; shut(); refresh(); }); };
 $("haForm").onsubmit = e => { e.preventDefault(); api.home_assistant($("haUrl").value, $("haToken").value).then(() => { $("haToken").value = ""; refresh(); }); };
+$("ai").ontoggle = async () => {
+  if (!$("ai").open || $("aiLand").length) return;
+  const home = (navigator.language.split("-").pop() || "").toUpperCase(), list = await api.countries();
+  $("aiLand").replaceChildren(...list.map(([code, name]) => new Option(name, code)));
+  $("aiLand").value = list.some(([code]) => code === home) ? home : "US";
+};
+$("aiForm").onsubmit = e => { e.preventDefault(); aiSent = false; api.aidot($("aiUser").value.trim(), $("aiPass").value, $("aiLand").value || "US").then(() => { $("aiPass").value = ""; setTimeout(() => { aiSent = true; refresh(); }, 150); }); };
 $("login").onsubmit = e => { e.preventDefault(); api.login($("user").value.trim(), $("pass").value).then(() => { $("pass").value = ""; shut(); refresh(); }); };
 $("sensitivity").oninput = e => { busy = true; level(+e.target.value); };
 $("sensitivity").onchange = async e => { await set("sensitivity", e.target.value / 100); busy = false; };

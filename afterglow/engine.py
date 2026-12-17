@@ -194,7 +194,7 @@ class Engine:
         self._stop_pairing()
         self.error = self.setup = None
         if lamp["locked"]:
-            how = "login" if lamp["brand"] == "kasa" else "button"
+            how = "login" if lamp["brand"] in ("kasa", "aidot") else "button"
             self.setup = {"how": how, "brand": lamp["brand"], "text": self._ask_for(lamp["brand"])}
             if how == "button":
                 self._pairing = asyncio.create_task(self._pair(lamp))
@@ -217,6 +217,7 @@ class Engine:
     def _ask_for(brand: str) -> str:
         return {
             "kasa": lights.kasa_tapo.LOGIN, "hue": lights.hue.PRESS, "nanoleaf": lights.nanoleaf.HOLD,
+            "aidot": lights.aidot.LOGIN,
         }[brand]
 
     def _stop_pairing(self) -> None:
@@ -265,6 +266,29 @@ class Engine:
         if await self._save("kasa", {"username": username, "password": password}):
             self.setup = None
             await self.start()
+
+    async def aidot(self, email: str, password: str, country: str) -> None:
+        """Sign in once for the bulbs' keys. The password itself is never saved."""
+        self.error, self.scanning = None, True
+        try:
+            saved = await lights.aidot.sign_in(email, password, country)
+            if not saved["lights"]:
+                self.error = "You're signed in to AiDot, but that account has no color lights of its own."
+                return
+            if not await self._save("aidot", saved):
+                return
+            found = [f.dict() for f in await lights.find(self.settings.secret, "aidot") if not f.locked]
+        except LightError as error:
+            self.error = str(error)
+            return
+        finally:
+            self.scanning = False
+        self.setup = None
+        self.lamps = [x for x in self.lamps if x["brand"] != "aidot"] + found
+        if not found:
+            self.error = "You're signed in to AiDot, but your light isn't answering. Check it has power and is on the same Wi-Fi as this Mac."
+        elif len(found) == 1:
+            await self.choose(found[0])
 
     async def home_assistant(self, url: str, token: str) -> None:
         url = url.strip().rstrip("/")

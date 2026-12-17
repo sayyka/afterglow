@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 
-from . import govee, homeassistant, hue, kasa_tapo, lifx, nanoleaf, wiz, wled, yeelight
+from . import aidot, govee, homeassistant, hue, kasa_tapo, lifx, nanoleaf, wiz, wled, yeelight
 from .base import Found, Light, LightError, NeedsPairing, log
 
 BRANDS = {
@@ -20,6 +20,7 @@ BRANDS = {
     "yeelight": (yeelight, yeelight.YeelightLight, "Yeelight"),
     "nanoleaf": (nanoleaf, nanoleaf.NanoleafLight, "Nanoleaf"),
     "wled": (wled, wled.WledLight, "WLED"),
+    "aidot": (aidot, aidot.AidotLight, "AiDot"),
     "homeassistant": (homeassistant, homeassistant.HomeAssistantLight, "Home Assistant"),
 }
 
@@ -58,7 +59,7 @@ async def identify(host: str, secrets) -> Found:
         return found
 
     locked = None
-    for brand in ("kasa", "lifx", "wiz", "wled", "govee", "yeelight"):
+    for brand in ("kasa", "lifx", "wiz", "wled", "govee", "yeelight", "aidot"):
         try:
             return await asyncio.wait_for(attempt(brand), 9)
         except NeedsPairing:

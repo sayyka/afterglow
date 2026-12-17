@@ -21,6 +21,7 @@ CASES = {
     "wled": (fakes.Wled, "127.0.0.1:8092", {}),
     "homeassistant": (fakes.HomeAssistant, "http://127.0.0.1:8093",
                       {"homeassistant": {"url": "http://127.0.0.1:8093", "token": "good"}}),
+    "aidot": (fakes.Aidot, "127.0.0.1", {"aidot": fakes.Aidot().saved()}),
 }
 
 
@@ -57,7 +58,7 @@ def test_shows_colours_then_restores(brand):
         assert fake.limited == 0, "colours must use the connection without a rate limit"
 
 
-@pytest.mark.parametrize("brand", ["lifx", "wiz", "govee", "yeelight", "homeassistant"])
+@pytest.mark.parametrize("brand", ["lifx", "wiz", "govee", "yeelight", "homeassistant", "aidot"])
 def test_is_found(brand):
     make, host, keys = CASES[brand]
 
@@ -177,3 +178,109 @@ def test_bad_home_assistant_token():
 
     with pytest.raises(NeedsPairing):
         run(go())
+
+
+# AiDot -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def cloud(monkeypatch):
+    fake = fakes.AidotCloud()
+    monkeypatch.setattr(lights.aidot, "CLOUD", "http://127.0.0.1:8094/v35")
+    monkeypatch.setattr(lights.aidot, "CLOUD_KEY", fake.public())
+    return fake
+
+
+def sign_in(cloud, *account):
+    async def go():
+        await cloud.start()
+        try:
+            return await lights.aidot.sign_in(*account)
+        finally:
+            await cloud.stop()
+
+    return run(go())
+
+
+def test_aidot_sign_in_keeps_bulb_keys_but_not_the_password(cloud):
+    saved = sign_in(cloud, "me@example.com", "pässword", "IN")
+    assert cloud.country == "region:India"
+    assert saved == {"user": "u77", "lights": [{**fakes.Aidot().saved()["lights"][0], "host": "127.0.0.1"}]}
+    assert "pässword" not in str(saved) and "example.com" not in str(saved)
+
+
+def test_aidot_wrong_password_is_explained(cloud):
+    with pytest.raises(lights.LightError, match="email and password"):
+        sign_in(cloud, "me@example.com", "nope")
+
+
+def test_aidot_offline_is_explained(monkeypatch):
+    monkeypatch.setattr(lights.aidot, "CLOUD", "http://127.0.0.1:1/v35")
+    with pytest.raises(lights.LightError, match="internet"):
+        run(lights.aidot.sign_in("me@example.com", "pässword"))
+
+
+def aidot(work, secrets=None, **about):
+    async def go():
+        fake = fakes.Aidot()
+        for key, value in about.items():
+            setattr(fake, key, value)
+        await fake.start()
+        try:
+            return await work(fake, (secrets or {"aidot": fakes.Aidot().saved()}).get)
+        finally:
+            await fake.stop()
+
+    return run(go())
+
+
+LAMP = {"brand": "aidot", "host": "127.0.0.1", "id": fakes.Aidot.id, "name": "x"}
+
+
+def test_aidot_light_without_a_key_asks_for_sign_in():
+    async def work(fake, _):
+        found = await lights.find({}.get, "aidot")
+        with pytest.raises(NeedsPairing) as asked:
+            await lights.connect(LAMP, {}.get)
+        return found, asked.value.how
+
+    found, how = aidot(work)
+    assert [(f.id, f.locked) for f in found] == [(fakes.Aidot.id, True)] and how == "login"
+
+
+@pytest.mark.parametrize("changed", [{"key": "another-bulb-key"}, {"password": "changed"}])
+def test_aidot_light_set_up_again_asks_for_sign_in(changed):
+    async def work(fake, secrets):
+        with pytest.raises(NeedsPairing, match="Sign in to AiDot again"):
+            await lights.connect(LAMP, secrets)
+
+    aidot(work, **changed)
+
+
+def test_aidot_address_typed_by_hand():
+    async def work(fake, secrets):
+        light = await lights.connect({**LAMP, "id": ""}, secrets)
+        await light.close()
+        return light.id
+
+    assert aidot(work) == fakes.Aidot.id
+
+
+def test_aidot_notices_a_light_that_lost_power(monkeypatch):
+    monkeypatch.setattr(lights.aidot, "PING", 0.1)
+    monkeypatch.setattr(lights.aidot, "SILENT", 0.6)
+
+    async def work(fake, secrets):
+        light = await lights.connect(LAMP, secrets)
+        try:
+            await asyncio.sleep(1)
+            await light.show(0, 100, 50, 100)  # idle, but the pings kept it alive
+            assert fake.pings > 3
+            fake.deaf = True
+            await asyncio.sleep(1)
+            with pytest.raises(lights.LightError, match="stopped answering"):
+                await light.show(0, 100, 50, 100)
+        finally:
+            await light.close()
+
+    aidot(work)

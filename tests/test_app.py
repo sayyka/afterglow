@@ -419,3 +419,35 @@ def test_hue_pairing_through_the_app(rig, monkeypatch):
     engine.call(engine.stop(), 8)
     assert bridge.original()
     engine.call(bridge.stop(), 5)
+
+
+def test_aidot_sign_in_through_the_app(rig, monkeypatch):
+    import fake_lights
+
+    engine, _ = rig()
+    saved = {}
+    monkeypatch.setattr(engine.settings, "set_secret", saved.__setitem__)
+    monkeypatch.setattr(engine.settings, "secret", saved.get)
+    cloud, bulb = fake_lights.AidotCloud(), fake_lights.Aidot()
+    monkeypatch.setattr("afterglow.lights.aidot.CLOUD", "http://127.0.0.1:8094/v35")
+    monkeypatch.setattr("afterglow.lights.aidot.CLOUD_KEY", cloud.public())
+    engine.call(cloud.start(), 5)
+    engine.call(bulb.start(), 5)
+    try:
+        engine.call(engine.scan(), 15)
+        locked = next(x for x in engine.lamps if x["brand"] == "aidot")
+        engine.call(engine.choose(locked), 5)
+        assert engine.setup == {"how": "login", "brand": "aidot", "text": "Sign in to AiDot once to connect this light."}
+        engine.call(engine.aidot("me@example.com", "wrong", "US"), 10)
+        assert "didn't accept" in engine.error and engine.setup
+        engine.call(engine.aidot("me@example.com", "pässword", "US"), 15)
+        assert engine.error is None and engine.setup is None
+        assert engine.settings["lamp"]["name"] == "Bedroom" and not engine.scanning
+        engine.call(engine.start(), 5)
+        assert until(lambda: len(bulb.history) > 12)
+        assert len({b for _, _, b in bulb.history}) > 3  # it follows the beat
+        engine.call(engine.stop(), 8)
+        assert until(bulb.original, 2)
+    finally:
+        engine.call(bulb.stop(), 5)
+        engine.call(cloud.stop(), 5)

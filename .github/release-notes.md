@@ -1,10 +1,7 @@
 Your smart light follows the music in the room.
 
-**New in 1.2.0**
-- **Song:** the color flows like a slow gradient through shades near the mood, and swells softly with the beat. Mood changes flow into each other.
-- **Beat:** the light reacts faster, catches short beats, and follows the singer when the drums drop out.
-- **Brightness:** a slider replaces the knob, which looked like a volume control. The power button now only turns the light on and off.
-- **Quiet rooms:** fans and room noise no longer make the light flicker. It settles when the music stops.
+**New in 1.3.0**
+- **AiDot lights:** Linkind, OREiN, Winees and other color bulbs from the AiDot app now work. Sign in once in Settings. Your password isn't saved, and after that Afterglow talks straight to the light.
 
 **Download**
 - **Apple-silicon:** M1 and newer Macs
@@ -14,4 +11,4 @@ Open the disk image and drag Afterglow into Applications. The first time you ope
 
 **License:** the code is MIT. The packaged app includes python-kasa, so the download as a whole is under the GPL v3.
 
-**Tried your light?** So far only a Kasa bulb has been tested for real. Philips Hue, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Tapo and Home Assistant are built in but only tested against simulated lights. Please open an issue and say whether yours works.
+**Tried your light?** So far only a Kasa bulb has been tested for real. Philips Hue, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, AiDot, Tapo and Home Assistant are built in but only tested against simulated lights. Please open an issue and say whether yours works.

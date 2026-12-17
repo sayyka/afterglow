@@ -339,3 +339,149 @@ class HomeAssistant(HttpServer):
 
     def original(self):
         return self.on == "off"
+
+
+def aidot_box(data, key, opening):
+    """AiDot's AES envelope, written apart from the app's own."""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    if not opening:
+        left = 16 - len(data) % 16
+        data += bytes([left]) * left
+    cipher = Cipher(algorithms.AES(key), modes.ECB())
+    work = cipher.decryptor() if opening else cipher.encryptor()
+    out = work.update(data) + work.finalize()
+    return out[:-out[-1]] if opening else out
+
+
+class Aidot(UdpServer):
+    """A Linkind bulb: found by UDP, driven over a TCP connection sealed with its own key."""
+
+    port, id, user = 6666, "a1d07b01b", "u77"
+    key, password = "k3y-of-the-bulb!", "bulbpass"
+    search = b"T54uednca587".ljust(32, b"\0")
+
+    def __init__(self):
+        self.state = {"OnOff": 0, "Dimming": 35, "RGBW": 0, "CCT": 3000}
+        self.pings, self.deaf, self.writers = 0, False, []
+
+    async def start(self):
+        await super().start()
+        self.server = await asyncio.start_server(self.client, HOST, 10000)
+
+    async def stop(self):
+        self.server.close()
+        for writer in self.writers:
+            writer.close()
+        await super().stop()
+
+    def got(self, data, addr):
+        ask = json.loads(aidot_box(data, self.search, True))
+        assert ask["method"] == "devDiscoveryReq" and ask["srcAddr"].startswith("0.")
+        self.transport.sendto(aidot_box(json.dumps({
+            "service": "device", "method": "devDiscoveryResp", "ack": {"code": 200},
+            "payload": {"devId": self.id, "productModel": "LK.light.A001855", "ip": HOST},
+        }).encode(), self.search, False), addr)
+
+    async def client(self, reader, writer):
+        self.writers.append(writer)
+        key, asc = self.key.encode().ljust(16, b"\0"), 40
+
+        def say(message):
+            body = aidot_box(json.dumps(message).encode(), key, False)
+            writer.write(struct.pack(">HHI", 0x1EED, 1, len(body)) + body)
+
+        try:
+            while True:
+                magic, kind, size = struct.unpack(">HHI", await reader.readexactly(8))
+                body = await reader.readexactly(size)
+                assert magic == 0x1EED
+                try:
+                    ask = json.loads(aidot_box(body, key, True))
+                except ValueError:
+                    break  # sealed with someone else's key
+                if self.deaf:
+                    continue
+                if kind == 2:
+                    self.pings += 1
+                    say({"service": "test", "method": "pingresp", "payload": {}})
+                    continue
+                about = ask["payload"]
+                if ask["method"] == "loginReq":
+                    good = about["userId"] == self.user and about["password"] == self.password
+                    say({"service": "device", "method": "loginResp", "ack": {"code": 200 if good else 401},
+                         "payload": {"ascNumber": asc}})
+                    continue
+                assert about["ascNumber"] > asc or about["ascNumber"] == asc, about
+                assert about["devId"] == ask["deviceId"] == self.id and about["password"] == self.password
+                if ask["method"] == "setDevAttrReq":
+                    self.state.update(about["attr"])
+                    if "RGBW" in about["attr"]:
+                        r, g, b, white = about["attr"]["RGBW"].to_bytes(4, "big", signed=True)
+                        h, s, _ = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+                        self.history.append((h * 360, s * 100, self.state["Dimming"]))
+                        self.state["CCT"] = 0
+                    elif "CCT" in about["attr"]:
+                        self.state["RGBW"] = 0
+                say({"service": "device", "method": ask["method"].replace("Req", "Resp"), "ack": {"code": 200},
+                     "payload": {"devId": self.id, "ascNumber": asc, "attr": dict(self.state)}})
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    def original(self):
+        return self.state == {"OnOff": 0, "Dimming": 35, "RGBW": 0, "CCT": 3000}
+
+    def saved(self):
+        return {"user": self.user, "lights": [{
+            "id": self.id, "name": "Bedroom", "key": self.key, "password": self.password,
+            "old": False, "named": True, "host": ""}]}
+
+
+class AidotCloud(HttpServer):
+    """AiDot's account server, with one color bulb, one white bulb, a plug and a shared home."""
+
+    port = 8094
+
+    def __init__(self):
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        self.lock = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+
+    def public(self):
+        from cryptography.hazmat.primitives import serialization as s
+
+        return self.lock.public_key().public_bytes(s.Encoding.PEM, s.PublicFormat.SubjectPublicKeyInfo)
+
+    def answer(self, request, method, path, body):
+        import base64
+
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        assert request.headers["Appid"] and request.headers["Terminal"] == "app"
+        if path[-1] == "loginWithFreeVerification":
+            self.country = body["countryKey"]
+            password = self.lock.decrypt(base64.b64decode(body["password"]), padding.PKCS1v15()).decode()
+            if (body["username"], password) != ("me@example.com", "pässword"):
+                return web.json_response({"code": 560080}, status=400)
+            return web.json_response({"id": Aidot.user, "accessToken": "tok", "refreshToken": "r"})
+        if request.headers.get("Token") != "tok":
+            return web.json_response({"code": 21025}, status=401)
+        if path[-1] == "houses":
+            return web.json_response([{"id": "h1", "isOwner": True}, {"id": "h2", "isOwner": False}])
+        if path[-1] == "devices":
+            assert request.query["houseId"] == "h1"
+            thing = {"type": "light", "productId": "p1", "modelId": "LK.light.A001855", "simpleVersion": "1",
+                     "password": Aidot.password, "properties": {"ipAddress": HOST}}
+            return web.json_response([
+                {**thing, "id": Aidot.id, "name": "Bedroom", "aesKey": [Aidot.key]},
+                {**thing, "id": "white", "name": "Hall", "aesKey": ["x"], "productId": "p2"},
+                {**thing, "id": "keyless", "name": "Old", "aesKey": [None]},
+                {**thing, "id": "plug", "name": "Fan", "aesKey": ["x"], "type": "plug"}])
+        assert path[-2:] == ["products", "p1,p2"]
+        return web.json_response([
+            {"id": "p1", "serviceModules": [
+                {"identity": "control.light.rgbw"},
+                {"identity": "control.light.cct", "properties": [{"minValue": "1800", "maxValue": "6500"}]}]},
+            {"id": "p2", "serviceModules": [{"identity": "control.light.cct"}]}])
