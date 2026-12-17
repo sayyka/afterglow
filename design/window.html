@@ -198,6 +198,7 @@
   details summary .ph { font-size: 12px; transition: transform .3s var(--out); }
   details[open] summary .ph { transform: rotate(180deg); }
   details form { margin-top: 10px; }
+  fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
   .oops { color: #ffcf7e; line-height: 1.42; }
   input:not([type=range]), select { width: 100%; height: 40px; padding: 0 13px; border: 0; border-radius: 12px; background: rgb(0 0 0 / .34); box-shadow: inset 0 1px 3px rgb(0 0 0 / .5), 0 1px 0 var(--line); -webkit-appearance: none; appearance: none; user-select: text; -webkit-user-select: text; }
   ::placeholder { color: rgb(246 241 234 / .5); }
@@ -227,7 +228,7 @@
 
   <div id="first" hidden>
     <button class="big" id="find"><svg class="ph"><use href="#magnifying-glass-bold"/></svg><span>Find my light</span></button>
-    <button class="manual" id="manual">Enter its IP address instead</button>
+    <button class="manual" id="manual">Choose its brand instead</button>
   </div>
 
   <div id="controls" hidden>
@@ -278,23 +279,24 @@
           <button class="small">Log in to light</button>
         </form>
       </div>
-      <form id="byip"><input type="text" id="ip" placeholder="IP address, like 192.168.1.20" pattern="\s*\d{1,3}(\.\d{1,3}){3}\s*" title="Four numbers, like 192.168.1.20" required aria-label="Light's IP address"><button class="small">Use light</button></form>
-      <details id="ai"><summary>Use lights from AiDot <svg class="ph"><use href="#caret-down-bold"/></svg></summary>
-        <form id="aiForm" class="col">
-          <p class="help">For Linkind, OREiN, Winees and other lights in the AiDot app. Your password goes only to AiDot, once, and isn't saved.</p>
-          <input type="email" id="aiUser" placeholder="Email" autocomplete="off" required aria-label="AiDot email">
-          <input type="password" id="aiPass" placeholder="Password" required aria-label="AiDot password">
-          <div class="drop"><select id="aiLand" aria-label="Country of your AiDot account"></select><svg class="ph"><use href="#caret-down-bold"/></svg></div>
-          <p class="oops" id="aiOops" role="alert" hidden></p>
-          <button class="small" id="aiGo">Sign in</button>
-        </form>
-      </details>
-      <details id="ha"><summary>Use lights from Home Assistant <svg class="ph"><use href="#caret-down-bold"/></svg></summary>
-        <form id="haForm" class="col">
-          <p class="help">For brands Afterglow can't reach directly. In Home Assistant, open your profile, then Security, and create a long-lived access token.</p>
-          <input type="text" id="haUrl" placeholder="homeassistant.local:8123" autocomplete="off" required aria-label="Home Assistant address">
-          <input type="password" id="haToken" placeholder="Access token" required aria-label="Home Assistant access token">
-          <button class="small">Connect</button>
+      <details id="add"><summary><span id="addTitle"></span><svg class="ph"><use href="#caret-down-bold"/></svg></summary>
+        <form id="addForm" class="col">
+          <div class="drop"><select id="brand" aria-label="Brand of your light"></select><svg class="ph"><use href="#caret-down-bold"/></svg></div>
+          <p class="help" id="how"></p>
+          <fieldset id="f-aidot">
+            <input type="email" id="aiUser" placeholder="Email" autocomplete="off" required aria-label="AiDot email">
+            <input type="password" id="aiPass" placeholder="Password" required aria-label="AiDot password">
+            <div class="drop"><select id="aiLand" aria-label="Country of your AiDot account"></select><svg class="ph"><use href="#caret-down-bold"/></svg></div>
+          </fieldset>
+          <fieldset id="f-homeassistant">
+            <input type="text" id="haUrl" placeholder="homeassistant.local:8123" autocomplete="off" required aria-label="Home Assistant address">
+            <input type="password" id="haToken" placeholder="Access token" required aria-label="Home Assistant access token">
+          </fieldset>
+          <fieldset id="f-ip">
+            <input type="text" id="ip" placeholder="" pattern="\s*\d{1,3}(\.\d{1,3}){3}\s*" title="Four numbers, like 192.168.1.20" aria-label="Light's IP address">
+          </fieldset>
+          <p class="oops" id="oops" role="alert" hidden></p>
+          <button class="small" id="go"></button>
         </form>
       </details>
     </section>
@@ -326,6 +328,20 @@ const PALETTES = {   // name, sleeve colours, icon, lens
   cool: ["Cool", ["#19e3c4", "#1e8bff", "#5f3bff"], "snowflake-fill", "linear-gradient(115deg, #0b8a86, #2a55e8)"],
   full: ["Rainbow", ["#ff4538", "#ffd02e", "#37db5a", "#37b8ff", "#b64bff"], "rainbow-fill", "linear-gradient(100deg, #d63a3a, #a8620a 28%, #1f8a3c 52%, #1f6fd0 74%, #8a3fd0)"] };
 const BRANDS = { kasa: "Kasa or Tapo", hue: "Philips Hue", lifx: "LIFX", wiz: "WiZ", govee: "Govee", yeelight: "Yeelight", nanoleaf: "Nanoleaf", wled: "WLED", aidot: "AiDot", homeassistant: "Home Assistant" };
+const HOW = {   // what each brand needs before it will listen
+  kasa: { name: "TP-Link Kasa", text: "Set the light up in the Kasa app first. Some newer ones will also ask for your TP-Link login here." },
+  tapo: { name: "TP-Link Tapo", brand: "kasa", text: "Set the light up in the Tapo app first. Afterglow will then ask for your TP-Link login." },
+  hue: { text: "Choose Connect, then press the round button on your Hue Bridge." },
+  lifx: { text: "Set the light up in the LIFX app first. It needs nothing else." },
+  wiz: { text: "In the WiZ app, turn on Allow local communication in its settings." },
+  govee: { text: "In the Govee Home app, open the light's settings and turn on LAN Control. Only some models have it." },
+  yeelight: { text: "In the Yeelight app, open the light's settings and turn on LAN Control." },
+  nanoleaf: { text: "Choose Connect, then hold the power button on your Nanoleaf for 5 to 7 seconds, until its lights flash." },
+  wled: { text: "Connect the light to your Wi-Fi in WLED first. It needs nothing else." },
+  aidot: { name: "AiDot (Linkind, OREiN, Winees)", form: "aidot", go: "Sign in", text: "Use the account from your AiDot app. Your password goes only to AiDot, once, and isn't saved." },
+  homeassistant: { form: "homeassistant", text: "In Home Assistant, open your profile, then Security, and create a long-lived access token." },
+  other: { text: "Type the light's IP address, which your router's app can show you, and Afterglow will work out the rest. If it can't, connect the light to Home Assistant and choose that here." },
+};
 const CORNERS = %CORNERS%, SCENE = 880 / 1520;
 let api, s = null, busy = false;
 
@@ -525,12 +541,17 @@ function draw() {
 
   sing();
   $("scan").textContent = s.scanning ? "Searching" : "Search again"; $("scan").disabled = s.scanning;
-  $("setup").hidden = !s.setup; $("setupText").textContent = s.setup?.text || ""; $("login").hidden = s.setup?.how !== "login" || s.setup.brand === "aidot";
-  const aiAsks = s.setup?.brand === "aidot"; if (aiAsks && !aiAsked) $("ai").open = true; aiAsked = aiAsks;
-  $("aiOops").hidden = !aiSent || s.scanning || !s.error; $("aiOops").textContent = s.error || "";
-  if (aiSent && !s.scanning && !s.error && !s.setup && s.lamp?.brand === "aidot") { aiSent = false; $("ai").open = false; shut(); }
-  $("aiGo").disabled = s.scanning; $("aiGo").textContent = s.scanning ? "Connecting" : "Sign in";
-  if (s.setup?.how === "token") $("ha").open = true;
+  $("setup").hidden = !s.setup; $("setupText").textContent = s.setup?.text || ""; $("login").hidden = s.setup?.how !== "login" || s.setup.brand !== "kasa";
+  const asks = ["login", "token"].includes(s.setup?.how) && HOW[s.setup.brand]?.form ? s.setup.brand : "";
+  $("addTitle").textContent = asks ? "Connect this light" : "Don't see your light?";
+  if (asks && asks !== asksFor) { $("add").open = true; pick(asks); } asksFor = asks;
+  if (missed !== (missed = !s.scanning && !s.lamps.length && !s.lamp && !!s.error) && missed) $("add").open = true;
+  $("oops").hidden = !sent || s.scanning || !s.error; $("oops").textContent = s.error || "";
+  if (sent && !s.scanning && !s.error) {     // it worked: show the list, or leave if there's nothing more to do
+    const done = !s.setup && s.lamp && (sent === "other" || s.lamp.brand === (HOW[sent].brand || sent));
+    sent = ""; $("add").open = false; document.querySelector(".scroll").scrollTop = 0; if (done) shut();
+  }
+  $("go").disabled = s.scanning; $("go").textContent = s.scanning ? "Connecting" : HOW[$("brand").value]?.go || "Connect";
   const list = s.lamps.length ? s.lamps : s.lamp ? [s.lamp] : [], sig = JSON.stringify([list, s.lamp]);
   if ($("lamps").dataset.sig !== sig) {
     $("lamps").dataset.sig = sig;
@@ -546,7 +567,7 @@ const level = v => { $("sensitivity").value = v; $("sensitivity").style.setPrope
 const tint = (el, h) => { el.value = h; el.style.setProperty("--thumb", `rgb(${css(rgb(h, 95))})`); };
 
 /* Lyrics ------------------------------------------------------------------- */
-let aiAsked = false, aiSent = false;
+let asksFor = "", missed = false, sent = "";
 let sheet = "", lines = [], clock = null, line = -2, focus = false;
 function setFocus(on) {
   if (focus === on) return;
@@ -610,16 +631,31 @@ $("touch").onclick = toggle;
 $("pulse").onclick = () => set("pulse", !s.pulse);
 $("scan").onclick = () => api.scan().then(refresh);
 $("find").onclick = () => s.lamps.length > 1 ? openSettings() : api.scan().then(refresh);
-$("manual").onclick = async () => { await openSettings(); $("ip").focus(); };
-$("byip").onsubmit = e => { e.preventDefault(); api.address($("ip").value.trim()).then(() => { $("ip").value = ""; shut(); refresh(); }); };
-$("haForm").onsubmit = e => { e.preventDefault(); api.home_assistant($("haUrl").value, $("haToken").value).then(() => { $("haToken").value = ""; refresh(); }); };
-$("ai").ontoggle = async () => {
-  if (!$("ai").open || $("aiLand").length) return;
-  const home = (navigator.language.split("-").pop() || "").toUpperCase(), list = await api.countries();
-  $("aiLand").replaceChildren(...list.map(([code, name]) => new Option(name, code)));
-  $("aiLand").value = list.some(([code]) => code === home) ? home : "US";
+$("manual").onclick = async () => { await openSettings(); $("add").open = true; $("brand").focus(); };
+$("add").ontoggle = () => { if ($("add").open) pick($("brand").value); };
+$("brand").onchange = e => { sent = $("ip").value = ""; pick(e.target.value); };
+$("brand").replaceChildren(new Option("Choose its brand", ""), ...Object.keys(HOW).map(b => new Option(b === "other" ? "Another brand, or not sure" : HOW[b].name || BRANDS[b], b)));
+async function pick(brand) {
+  const { text = "Afterglow looks for lights by itself. If it missed yours, choose the brand for the steps it needs.", form = "ip" } = HOW[brand] || {};
+  $("brand").value = brand; $("how").textContent = text; $("go").hidden = !brand; $("oops").hidden = true;
+  for (const f of ["aidot", "homeassistant", "ip"]) { const on = !!brand && form === f; $("f-" + f).hidden = !on; $("f-" + f).disabled = !on; }
+  $("ip").required = brand === "other"; $("ip").placeholder = brand === "other" ? "IP address, like 192.168.1.20" : "IP address, if you know it";
+  if (!s?.scanning) $("go").textContent = HOW[brand]?.go || "Connect";
+  if (brand === "aidot" && !$("aiLand").length) {
+    const home = (navigator.language.split("-").pop() || "").toUpperCase(), list = await api.countries();
+    $("aiLand").replaceChildren(...list.map(([code, name]) => new Option(name, code)));
+    $("aiLand").value = list.some(([code]) => code === home) ? home : "US";
+  }
+}
+$("addForm").onsubmit = async e => {
+  e.preventDefault();
+  const brand = $("brand").value; sent = "";
+  if (brand === "aidot") await api.aidot($("aiUser").value.trim(), $("aiPass").value, $("aiLand").value || "US");
+  else if (brand === "homeassistant") await api.home_assistant($("haUrl").value, $("haToken").value);
+  else await api.add(brand === "other" ? "" : HOW[brand].brand || brand, $("ip").value.trim());
+  $("aiPass").value = $("haToken").value = "";
+  setTimeout(() => { sent = brand; refresh(); }, 150);
 };
-$("aiForm").onsubmit = e => { e.preventDefault(); aiSent = false; api.aidot($("aiUser").value.trim(), $("aiPass").value, $("aiLand").value || "US").then(() => { $("aiPass").value = ""; setTimeout(() => { aiSent = true; refresh(); }, 150); }); };
 $("login").onsubmit = e => { e.preventDefault(); api.login($("user").value.trim(), $("pass").value).then(() => { $("pass").value = ""; shut(); refresh(); }); };
 $("sensitivity").oninput = e => { busy = true; level(+e.target.value); };
 $("sensitivity").onchange = async e => { await set("sensitivity", e.target.value / 100); busy = false; };

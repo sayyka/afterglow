@@ -41,8 +41,8 @@ class Api:
     def choose(self, index):
         self._engine.call(self._engine.choose(self._engine.lamps[index]))
 
-    def address(self, host):
-        self._engine.call(self._engine.choose_address(str(host).strip()))
+    def add(self, brand, host):
+        self._engine.call(self._engine.add(brand or None, str(host or "").strip()))
 
     def aidot(self, email, password, country):
         self._engine.call(self._engine.aidot(email, password, country))

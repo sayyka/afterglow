@@ -31,8 +31,8 @@ MOOD_LOOK = {"happy": (92, 95), "energetic": (100, 100), "chill": (70, 60), "sad
 
 NO_LAMP = (
     "No lights found. Check yours has power and is on the same Wi-Fi as this Mac, and that "
-    "Afterglow is on in System Settings, Privacy & Security, Local Network. Govee, Yeelight and "
-    "WiZ lights also need local control turned on in their own app."
+    "Afterglow is on in System Settings, Privacy & Security, Local Network. Some brands need one "
+    "more step, so you can also choose yours and connect it yourself."
 )
 
 
@@ -250,17 +250,34 @@ class Engine:
         if len(ready) == 1:
             await self.choose(ready[0])
 
-    async def choose_address(self, host: str) -> None:
+    async def add(self, brand: str | None, host: str = "") -> None:
+        """Connect a light the search missed, going by the brand or address someone gives."""
         self.error, self.scanning = None, True
         try:
-            found = (await lights.identify(host, self.settings.secret)).dict()
+            if host:
+                found = [await lights.identify(host, self.settings.secret, brand)]
+            else:
+                found = await lights.find(self.settings.secret, brand)
+            kind = lights.BRANDS[brand][2] if brand else ""
+            await self._offer(found, brand, f"No {kind} light answered. Check the step above, and that "
+                              "the light has power and is on the same Wi-Fi as this Mac.")
         except LightError as error:
             self.error = str(error)
-            return
+        except Exception as error:
+            log.exception("Couldn't add a light")
+            self.error = f"That didn't work: {error}"
         finally:
             self.scanning = False
-        self.lamps = [x for x in self.lamps if x["host"] != host] + [found]
-        await self.choose(found)
+
+    async def _offer(self, found: list, brand: str | None, none: str) -> None:
+        """List these lights, and go straight to it if there's only one."""
+        found = [f.dict() for f in found]
+        hosts = {x["host"] for x in found}
+        self.lamps = [x for x in self.lamps if x["brand"] != brand and x["host"] not in hosts] + found
+        if not found:
+            self.error = none
+        elif len(found) == 1:
+            await self.choose(found[0])
 
     async def login(self, username: str, password: str) -> None:
         if await self._save("kasa", {"username": username, "password": password}):
@@ -277,18 +294,14 @@ class Engine:
                 return
             if not await self._save("aidot", saved):
                 return
-            found = [f.dict() for f in await lights.find(self.settings.secret, "aidot") if not f.locked]
+            self.setup = None
+            found = [f for f in await lights.find(self.settings.secret, "aidot") if not f.locked]
+            await self._offer(found, "aidot", "You're signed in to AiDot, but your light isn't answering. "
+                              "Check it has power and is on the same Wi-Fi as this Mac.")
         except LightError as error:
             self.error = str(error)
-            return
         finally:
             self.scanning = False
-        self.setup = None
-        self.lamps = [x for x in self.lamps if x["brand"] != "aidot"] + found
-        if not found:
-            self.error = "You're signed in to AiDot, but your light isn't answering. Check it has power and is on the same Wi-Fi as this Mac."
-        elif len(found) == 1:
-            await self.choose(found[0])
 
     async def home_assistant(self, url: str, token: str) -> None:
         url = url.strip().rstrip("/")
@@ -297,16 +310,14 @@ class Engine:
         saved = {"url": url, "token": token.strip()}
         self.error, self.scanning = None, True
         try:
-            found = [f.dict() for f in await lights.homeassistant.lights(saved)]
+            found = await lights.homeassistant.lights(saved)
+            if await self._save("homeassistant", saved):
+                self.setup = None
+                await self._offer(found, "homeassistant", "Home Assistant is connected, but it has no color lights.")
         except LightError as error:
             self.error = str(error)
-            return
         finally:
             self.scanning = False
-        if await self._save("homeassistant", saved):
-            self.lamps = [x for x in self.lamps if x["brand"] != "homeassistant"] + found
-            if not found:
-                self.error = "Home Assistant is connected, but it has no color lights."
 
     async def _save(self, name: str, value: dict) -> bool:
         try:

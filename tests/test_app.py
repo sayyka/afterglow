@@ -451,3 +451,37 @@ def test_aidot_sign_in_through_the_app(rig, monkeypatch):
     finally:
         engine.call(bulb.stop(), 5)
         engine.call(cloud.stop(), 5)
+
+
+@pytest.mark.parametrize("host", ["", "127.0.0.1"])
+def test_choosing_the_brand_by_hand(rig, host):
+    import fake_lights
+
+    engine, _ = rig()
+    light = fake_lights.Wiz()
+    engine.call(light.start(), 5)
+    try:
+        engine.call(engine.add("wiz", host), 20)
+        assert engine.error is None and not engine.scanning
+        assert engine.settings["lamp"]["brand"] == "wiz"
+        engine.call(engine.start(), 5)
+        assert until(lambda: len(light.history) > 5)
+        engine.call(engine.stop(), 8)
+    finally:
+        engine.call(light.stop(), 5)
+
+
+def test_wrong_brand_is_explained_and_keeps_the_old_light(rig):
+    engine, _ = rig()
+    before = engine.settings["lamp"]
+    for host in ("", "127.0.0.1"):  # only the pretend Kasa is there
+        engine.call(engine.add("lifx", host), 20)
+        assert "LIFX light answered" in engine.error or "No answer from 127.0.0.1" in engine.error
+        assert engine.settings["lamp"] == before and not engine.scanning
+
+
+def test_unknown_brand_works_from_the_address(rig):
+    engine, _ = rig()
+    engine.settings["lamp"] = None
+    engine.call(engine.add(None, "127.0.0.1"), 30)
+    assert engine.settings["lamp"]["brand"] == "kasa"

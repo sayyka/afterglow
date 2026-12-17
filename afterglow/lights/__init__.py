@@ -50,23 +50,28 @@ async def connect(lamp: dict, secrets) -> Light:
     return light
 
 
-async def identify(host: str, secrets) -> Found:
-    """Work out what kind of light is at an address someone typed in."""
+async def identify(host: str, secrets, only: str | None = None) -> Found:
+    """Work out what kind of light is at an address, or check it's the brand someone chose."""
     async def attempt(brand: str) -> Found:
         light = await BRANDS[brand][1].connect({"brand": brand, "host": host, "id": "", "name": host}, secrets)
         found = Found(brand, light.host, light.id, light.name)
         await light.close()
         return found
 
-    locked = None
+    locked = said = None
     for brand in ("kasa", "lifx", "wiz", "wled", "govee", "yeelight", "aidot"):
+        if only not in (None, brand):
+            continue
         try:
             return await asyncio.wait_for(attempt(brand), 9)
         except NeedsPairing:
             locked = locked or Found(brand, host, "", f"Light at {host}", locked=True)
         except Exception as error:
             log.info("%s is not %s: %s", host, brand, error)
-    for module in (hue, nanoleaf):
+            said = error if isinstance(error, LightError) else said
+    for brand, module in (("hue", hue), ("nanoleaf", nanoleaf)):
+        if only not in (None, brand):
+            continue
         try:
             if found := await asyncio.wait_for(module.probe(host), 5):
                 return found
@@ -74,7 +79,10 @@ async def identify(host: str, secrets) -> Found:
             log.info("%s is not %s: %s", host, module.__name__, error)
     if locked:
         return locked
-    raise LightError(f"No supported light answered at {host}.")
+    if only and said:
+        raise said
+    kind = BRANDS[only][2] if only else "supported"
+    raise LightError(f"No {kind} light answered at {host}.")
 
 
 async def pair(lamp: dict, save) -> None:

@@ -65,7 +65,7 @@ bash build.sh --dmg    # makes a disk image in the dist folder instead
 
 | What you see | What to do |
 | --- | --- |
-| No lights found | Turn Afterglow on in System Settings > Privacy & Security > Local Network, then reopen it. Check the setup column above. You can also type the light's IP address in Settings. |
+| No lights found | Turn Afterglow on in System Settings > Privacy & Security > Local Network, then reopen it. If it still isn't there, open Settings, choose **Don't see your light?** and pick its brand. Afterglow shows the step that brand needs and tries again. |
 | The microphone is silent | Turn Afterglow on in System Settings > Privacy & Security > Microphone. |
 | The light flickers with no music | Lower Sensitivity in Settings. |
 | The light barely reacts | Raise Sensitivity, or move the Mac nearer the speaker. |

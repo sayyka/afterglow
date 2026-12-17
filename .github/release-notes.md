@@ -2,6 +2,7 @@ Your smart light follows the music in the room.
 
 **New in 1.3.0**
 - **AiDot lights:** Linkind, OREiN, Winees and other color bulbs from the AiDot app now work. Sign in once in Settings. Your password isn't saved, and after that Afterglow talks straight to the light.
+- **Choose your brand:** lights are still found automatically. If yours isn't, pick its brand in Settings to see the step it needs and connect it yourself.
 
 **Download**
 - **Apple-silicon:** M1 and newer Macs
