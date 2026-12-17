@@ -6,9 +6,9 @@
 
 <p align="center">
   <b>Download for Mac:</b>
-  <a href="https://github.com/sayyka/afterglow/releases/download/v1.2.0/Afterglow-1.2.0-Apple-silicon.dmg">Apple silicon (M1 and newer)</a>
+  <a href="https://github.com/sayyka/afterglow/releases/download/v1.3.0/Afterglow-1.3.0-Apple-silicon.dmg">Apple silicon (M1 and newer)</a>
   or
-  <a href="https://github.com/sayyka/afterglow/releases/download/v1.2.0/Afterglow-1.2.0-Intel.dmg">Intel</a>
+  <a href="https://github.com/sayyka/afterglow/releases/download/v1.3.0/Afterglow-1.3.0-Intel.dmg">Intel</a>
 </p>
 
 A Mac app that makes your smart light follow the music in the room. It listens through the Mac's microphone, so it works with any speaker and any music service.
