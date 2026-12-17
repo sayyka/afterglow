@@ -12,4 +12,4 @@ Open the disk image and drag Afterglow into Applications. The first time you ope
 
 **License:** the code is MIT. The packaged app includes python-kasa, so the download as a whole is under the GPL v3.
 
-**Tried your light?** So far only a Kasa bulb has been tested for real. Philips Hue, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, AiDot, Tapo and Home Assistant are built in but only tested against simulated lights. Please open an issue and say whether yours works.
+**Tried your light?** So far a Kasa bulb and an AiDot bulb have been tested for real. Philips Hue, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Tapo and Home Assistant are built in but only tested against simulated lights. Please open an issue and say whether yours works.

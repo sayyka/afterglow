@@ -36,7 +36,7 @@ The light must be able to change color and be on the same network as the Mac.
 | Yeelight | Turn on LAN Control in the Yeelight app | Simulated only |
 | Nanoleaf | Hold the power button once | Simulated only |
 | WLED | None | Simulated only |
-| AiDot (Linkind, OREiN, Winees and others) | Sign in to AiDot once | Simulated only |
+| AiDot (Linkind, OREiN, Winees and others) | Sign in to AiDot once | A real bulb |
 | Anything in Home Assistant | Address and access token | Simulated only |
 
 "Simulated only" means it passes tests against a stand-in that speaks the brand's protocol, but nobody has reported trying it on the real thing. If you have one, please open an issue and say how it went.
